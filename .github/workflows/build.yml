@@ -33,12 +33,18 @@ jobs:
             --output-dir build \
             src
 
+      - name: Install esptool
+        run: python3 -m pip install --upgrade esptool
+
+      - name: List generated files
+        run: find . -type f -name '*.bin' -print
+
       - name: Merge firmware
         run: |
-          APP_BIN=$(find build -name '*.ino.bin' | head -n 1)
-          BOOT_BIN=$(find build -name 'bootloader.bin' | head -n 1)
-          PART_BIN=$(find build -name 'partitions.bin' | head -n 1)
-          BOOTAPP_BIN=$(find build -name 'boot_app0.bin' | head -n 1)
+          APP_BIN=$(find . -name 'src.ino.bin' | head -n 1)
+          BOOT_BIN=$(find . -name 'bootloader.bin' | head -n 1)
+          PART_BIN=$(find . -name 'partitions.bin' | head -n 1)
+          BOOTAPP_BIN=$(find . -name 'boot_app0.bin' | head -n 1)
 
           echo "APP_BIN=$APP_BIN"
           echo "BOOT_BIN=$BOOT_BIN"
@@ -47,17 +53,30 @@ jobs:
 
           mkdir -p docs/firmware
 
-          python3 -m esptool \
-            --chip esp32c3 \
-            merge-bin \
-            -o docs/firmware/merged-firmware.bin \
-            --flash_mode dio \
-            --flash_freq 40m \
-            --flash_size 4MB \
-            0x0 "$BOOT_BIN" \
-            0x8000 "$PART_BIN" \
-            0xe000 "$BOOTAPP_BIN" \
-            0x10000 "$APP_BIN"
+          if [ -n "$BOOTAPP_BIN" ]; then
+            python3 -m esptool \
+              --chip esp32c3 \
+              merge-bin \
+              -o docs/firmware/merged-firmware.bin \
+              --flash_mode dio \
+              --flash_freq 40m \
+              --flash_size 4MB \
+              0x0 "$BOOT_BIN" \
+              0x8000 "$PART_BIN" \
+              0xe000 "$BOOTAPP_BIN" \
+              0x10000 "$APP_BIN"
+          else
+            python3 -m esptool \
+              --chip esp32c3 \
+              merge-bin \
+              -o docs/firmware/merged-firmware.bin \
+              --flash_mode dio \
+              --flash_freq 40m \
+              --flash_size 4MB \
+              0x0 "$BOOT_BIN" \
+              0x8000 "$PART_BIN" \
+              0x10000 "$APP_BIN"
+          fi
 
       - name: Create manifest
         run: |
@@ -97,8 +116,8 @@ jobs:
               type="module"
               src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module">
             </script>
-            <esp-web-install-button
-              manifest="manifest.json">
+            <esp-web-install-button manifest="manifest.json">
+              <button slot="activate">安装 / 烧录固件</button>
             </esp-web-install-button>
           </body>
           </html>
