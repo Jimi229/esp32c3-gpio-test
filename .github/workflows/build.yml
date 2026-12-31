@@ -33,50 +33,26 @@ jobs:
             --output-dir build \
             src
 
-      - name: Install esptool
-        run: python3 -m pip install --upgrade esptool
-
       - name: List generated files
-        run: find . -type f -name '*.bin' -print
-
-      - name: Merge firmware
         run: |
-          APP_BIN=$(find . -name 'src.ino.bin' | head -n 1)
-          BOOT_BIN=$(find . -name 'bootloader.bin' | head -n 1)
-          PART_BIN=$(find . -name 'partitions.bin' | head -n 1)
-          BOOTAPP_BIN=$(find . -name 'boot_app0.bin' | head -n 1)
+          find build -type f -name '*.bin' -print | sort
 
-          echo "APP_BIN=$APP_BIN"
-          echo "BOOT_BIN=$BOOT_BIN"
-          echo "PART_BIN=$PART_BIN"
-          echo "BOOTAPP_BIN=$BOOTAPP_BIN"
-
+      - name: Prepare merged firmware
+        run: |
           mkdir -p docs/firmware
 
-          if [ -n "$BOOTAPP_BIN" ]; then
-            python3 -m esptool \
-              --chip esp32c3 \
-              merge-bin \
-              -o docs/firmware/merged-firmware.bin \
-              --flash_mode dio \
-              --flash_freq 40m \
-              --flash_size 4MB \
-              0x0 "$BOOT_BIN" \
-              0x8000 "$PART_BIN" \
-              0xe000 "$BOOTAPP_BIN" \
-              0x10000 "$APP_BIN"
+          MERGED_BIN=$(find build -name '*.merged.bin' | head -n 1)
+
+          if [ -n "$MERGED_BIN" ]; then
+            echo "Using merged firmware: $MERGED_BIN"
+            cp "$MERGED_BIN" docs/firmware/merged-firmware.bin
           else
-            python3 -m esptool \
-              --chip esp32c3 \
-              merge-bin \
-              -o docs/firmware/merged-firmware.bin \
-              --flash_mode dio \
-              --flash_freq 40m \
-              --flash_size 4MB \
-              0x0 "$BOOT_BIN" \
-              0x8000 "$PART_BIN" \
-              0x10000 "$APP_BIN"
+            echo "Merged firmware not found, using application binary"
+            APP_BIN=$(find build -name 'src.ino.bin' | head -n 1)
+            cp "$APP_BIN" docs/firmware/merged-firmware.bin
           fi
+
+          ls -lh docs/firmware/
 
       - name: Create manifest
         run: |
