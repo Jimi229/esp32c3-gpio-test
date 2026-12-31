@@ -1,0 +1,127 @@
+name: Build ESP32-C3 GPIO Test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 board package
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.0.6
+
+      - name: Compile ESP32-C3
+        run: |
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32c3 \
+            --output-dir build \
+            src/gpio_test.ino
+
+      - name: Find generated binaries
+        id: files
+        run: |
+          find build -maxdepth 2 -type f -name '*.bin' -print
+
+      - name: Merge firmware
+        run: |
+          APP_BIN=$(find build -name 'gpio_test.ino.bin' | head -n 1)
+          BOOT_BIN=$(find build -name 'bootloader.bin' | head -n 1)
+          PART_BIN=$(find build -name 'partitions.bin' | head -n 1)
+          BOOTAPP_BIN=$(find build -name 'boot_app0.bin' | head -n 1)
+
+          echo "APP_BIN=$APP_BIN"
+          echo "BOOT_BIN=$BOOT_BIN"
+          echo "PART_BIN=$PART_BIN"
+          echo "BOOTAPP_BIN=$BOOTAPP_BIN"
+
+          mkdir -p docs/firmware
+
+          python3 -m esptool \
+            --chip esp32c3 \
+            merge-bin \
+            -o docs/firmware/merged-firmware.bin \
+            --flash_mode dio \
+            --flash_freq 40m \
+            --flash_size 4MB \
+            0x0 "$BOOT_BIN" \
+            0x8000 "$PART_BIN" \
+            0xe000 "$BOOTAPP_BIN" \
+            0x10000 "$APP_BIN"
+
+      - name: Create manifest
+        run: |
+          cat > docs/manifest.json <<'EOF'
+          {
+            "name": "ESP32-C3 GPIO Test",
+            "version": "1.0.0",
+            "new_install_prompt_erase": true,
+            "builds": [
+              {
+                "chipFamily": "ESP32-C3",
+                "parts": [
+                  {
+                    "path": "firmware/merged-firmware.bin",
+                    "offset": 0
+                  }
+                ]
+              }
+            ]
+          }
+          EOF
+
+      - name: Create web installer
+        run: |
+          cat > docs/index.html <<'EOF'
+          <!doctype html>
+          <html lang="zh-CN">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>ESP32-C3 GPIO Test</title>
+          </head>
+          <body>
+            <h1>ESP32-C3 GPIO 测试固件</h1>
+            <p>高电平 2 秒，低电平 1 秒。</p>
+            <script
+              type="module"
+              src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module">
+            </script>
+            <esp-web-install-button
+              manifest="manifest.json">
+            </esp-web-install-button>
+          </body>
+          </html>
+          EOF
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
