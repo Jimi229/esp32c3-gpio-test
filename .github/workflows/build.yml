@@ -31,16 +31,11 @@ jobs:
           arduino-cli compile \
             --fqbn esp32:esp32:esp32c3 \
             --output-dir build \
-            src/gpio_test.ino
-
-      - name: Find generated binaries
-        id: files
-        run: |
-          find build -maxdepth 2 -type f -name '*.bin' -print
+            src
 
       - name: Merge firmware
         run: |
-          APP_BIN=$(find build -name 'gpio_test.ino.bin' | head -n 1)
+          APP_BIN=$(find build -name '*.ino.bin' | head -n 1)
           BOOT_BIN=$(find build -name 'bootloader.bin' | head -n 1)
           PART_BIN=$(find build -name 'partitions.bin' | head -n 1)
           BOOTAPP_BIN=$(find build -name 'boot_app0.bin' | head -n 1)
